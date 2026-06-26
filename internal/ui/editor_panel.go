@@ -2,21 +2,26 @@ package ui
 
 import (
 	"fmt"
+	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/widget"
+	"switch-host-go/internal/hosts"
 	"switch-host-go/internal/model"
 )
 
 type EditorPanel struct {
-	wrapper  *fyne.Container
-	onChange func()
-	gi, ri   int
+	wrapper   *fyne.Container
+	onChange  func()
+	gi, ri    int
+	window    fyne.Window
+	fireTimer *time.Timer
 }
 
-func NewEditorPanel(onChange func()) *EditorPanel {
-	ep := &EditorPanel{onChange: onChange}
+func NewEditorPanel(win fyne.Window, onChange func()) *EditorPanel {
+	ep := &EditorPanel{window: win, onChange: onChange}
 	label := widget.NewLabel("选择左侧分组或记录进行编辑")
 	ep.wrapper = container.NewMax(label)
 	return ep
@@ -109,13 +114,13 @@ func (ep *EditorPanel) ShowRecord(d *model.Data, gi, ri int) {
 		check.Checked = e.Enabled
 		ip := widget.NewEntry()
 		ip.SetText(e.IP)
-		ip.OnChanged = func(s string) { e.IP = s; ep.fireChange() }
+		ip.OnChanged = func(s string) { e.IP = s; ep.fireChangeDebounced() }
 		host := widget.NewEntry()
 		host.SetText(e.Host)
-		host.OnChanged = func(s string) { e.Host = s; ep.fireChange() }
+		host.OnChanged = func(s string) { e.Host = s; ep.fireChangeDebounced() }
 		comment := widget.NewEntry()
 		comment.SetText(e.Comment)
-		comment.OnChanged = func(s string) { e.Comment = s; ep.fireChange() }
+		comment.OnChanged = func(s string) { e.Comment = s; ep.fireChangeDebounced() }
 		del := widget.NewButton("🗑", nil)
 		del.OnTapped = func() {
 			rec.Entries = append(rec.Entries[:i], rec.Entries[i+1:]...)
@@ -141,7 +146,33 @@ func (ep *EditorPanel) ShowRecord(d *model.Data, gi, ri int) {
 		ep.ShowRecord(d, ep.gi, ep.ri)
 		ep.fireChange()
 	})
-	pasteBtn := widget.NewButton("粘贴导入", nil)
+	pasteBtn := widget.NewButton("粘贴导入", func() {
+		entry := widget.NewMultiLineEntry()
+		entry.SetPlaceHolder("在此粘贴 hosts 格式内容，例如:\n127.0.0.1 www.google.com\n1.2.3.4 foo.bar # 注释")
+		scroll := container.NewVScroll(entry)
+		scroll.SetMinSize(fyne.NewSize(450, 250))
+
+		dialog.ShowCustomConfirm("粘贴导入", "导入", "取消", scroll, func(ok bool) {
+			if !ok || entry.Text == "" {
+				return
+			}
+			parsedLines, err := hosts.ValidateRecordLines(entry.Text)
+			if err != nil {
+				dialog.ShowError(fmt.Errorf("解析失败: %w", err), ep.window)
+				return
+			}
+			for _, ln := range parsedLines {
+				if ln.IP == "" {
+					continue
+				}
+				for _, hostName := range ln.Hosts {
+					rec.Entries = append(rec.Entries, model.NewEntry(ln.IP, hostName, ln.Comment))
+				}
+			}
+			ep.ShowRecord(d, ep.gi, ep.ri)
+			ep.fireChange()
+		}, ep.window)
+	})
 
 	ep.wrapper.Objects = []fyne.CanvasObject{container.NewBorder(
 		widget.NewLabel("记录: "+rec.Name),
@@ -155,5 +186,21 @@ func (ep *EditorPanel) ShowRecord(d *model.Data, gi, ri int) {
 func (ep *EditorPanel) fireChange() {
 	if ep.onChange != nil {
 		ep.onChange()
+	}
+}
+
+func (ep *EditorPanel) fireChangeDebounced() {
+	if ep.fireTimer != nil {
+		ep.fireTimer.Stop()
+	}
+	ep.fireTimer = time.AfterFunc(500*time.Millisecond, func() {
+		ep.fireChange()
+	})
+}
+
+func (ep *EditorPanel) ForceFire() {
+	if ep.fireTimer != nil {
+		ep.fireTimer.Stop()
+		ep.fireChange()
 	}
 }

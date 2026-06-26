@@ -54,6 +54,10 @@ func (tp *TreePanel) buildList() {
 			label := row.Objects[0].(*widget.Label)
 			menuBtn := row.Objects[1].(*widget.Button)
 			gi, ri, isRecord := tp.getRowInfo(id)
+			if gi < 0 {
+				label.SetText("")
+				return
+			}
 			if !isRecord {
 				if gi < len(tp.data.Groups) {
 					g := tp.data.Groups[gi]
@@ -67,7 +71,7 @@ func (tp *TreePanel) buildList() {
 					tp.showGroupMenu(menuBtn, gi)
 				}
 			} else {
-				if gi < len(tp.data.Groups) && ri < len(tp.data.Groups[gi].Records) {
+				if gi < len(tp.data.Groups) && ri >= 0 && ri < len(tp.data.Groups[gi].Records) {
 					label.SetText("    ├─ 📄 " + tp.data.Groups[gi].Records[ri].Name)
 				}
 				menuBtn.OnTapped = func() {
@@ -79,6 +83,10 @@ func (tp *TreePanel) buildList() {
 
 	tp.list.OnSelected = func(id widget.ListItemID) {
 		gi, ri, isRecord := tp.getRowInfo(id)
+		if gi < 0 {
+			tp.list.UnselectAll()
+			return
+		}
 		if isRecord {
 			if tp.onSelectRecord != nil {
 				tp.onSelectRecord(gi, ri)

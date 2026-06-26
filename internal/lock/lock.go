@@ -45,6 +45,9 @@ func Acquire(ctx context.Context, dir string) (Lock, error) {
 		if existingPID == os.Getpid() {
 			return nil, fmt.Errorf("lock already acquired by this process (pid=%d)", existingPID)
 		}
+		if pidAlive(existingPID) {
+			return nil, fmt.Errorf("another instance is running (pid=%d)", existingPID)
+		}
 	}
 	// 写入当前 PID，供后续判断存活。
 	_ = os.WriteFile(path, []byte(strconv.Itoa(os.Getpid())), 0o600)

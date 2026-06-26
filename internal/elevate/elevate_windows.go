@@ -30,11 +30,28 @@ func RelaunchElevated(ctx context.Context, argv []string) error {
 	if err != nil {
 		return err
 	}
-	args := BuildRelaunchArgs(argv)
+	// 过滤掉代表 exe 绝对路径的 argv[0]，避免传参重复
+	var rawArgs []string
+	if len(argv) > 1 {
+		rawArgs = argv[1:]
+	}
+	args := BuildRelaunchArgs(rawArgs)
+
+	// 对含空格的参数应用双引号包裹处理
+	var parts []string
+	for _, arg := range args {
+		if strings.Contains(arg, " ") {
+			parts = append(parts, `"`+arg+`"`)
+		} else {
+			parts = append(parts, arg)
+		}
+	}
+	paramsStr := strings.Join(parts, " ")
+
 	// ShellExecuteW：verb=runas 触发 UAC 提权弹窗。
 	verb, _ := windows.UTF16PtrFromString("runas")
 	file, _ := windows.UTF16PtrFromString(exe)
-	params, _ := windows.UTF16PtrFromString(strings.Join(args, " "))
+	params, _ := windows.UTF16PtrFromString(paramsStr)
 	cwd, _ := windows.UTF16PtrFromString("")
 	// SW_SHOWNORMAL=1。
 	if err := windows.ShellExecute(0, verb, file, params, cwd, 1); err != nil {

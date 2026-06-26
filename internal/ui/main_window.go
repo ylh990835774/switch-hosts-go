@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"sync"
+	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
@@ -23,6 +25,8 @@ type MainWindow struct {
 	window    fyne.Window
 	marker    string
 	statsLabel *widget.Label
+	saveTimer  *time.Timer
+	saveLock   sync.Mutex
 }
 
 func NewMainWindow(ctx context.Context, win fyne.Window, st DataStore, wr HostsApplier, markerPrefix string) (*MainWindow, fyne.CanvasObject, error) {
@@ -39,7 +43,7 @@ func NewMainWindow(ctx context.Context, win fyne.Window, st DataStore, wr HostsA
 		OnRenameRecord: mw.RenameRecord,
 		OnDeleteRecord: mw.DeleteRecord,
 	})
-	mw.editor = NewEditorPanel(mw.onEntryChange)
+	mw.editor = NewEditorPanel(win, mw.onEntryChange)
 
 	search := widget.NewEntry()
 	search.SetPlaceHolder("🔍 搜索（分组/记录/IP/域名）")
@@ -93,19 +97,52 @@ func (m *MainWindow) onSelectRecord(gIdx, rIdx int) {
 }
 
 func (m *MainWindow) onEntryChange() {
-	ctx := context.Background()
-	if err := m.store.Save(ctx, *m.data); err != nil {
-		logx.L(ctx).Error("UI save data failed", logx.ErrAttr(err))
+	m.saveDebounced()
+}
+
+func (m *MainWindow) saveDebounced() {
+	m.saveLock.Lock()
+	defer m.saveLock.Unlock()
+
+	if m.saveTimer != nil {
+		m.saveTimer.Stop()
 	}
-	m.updateStats()
+	m.saveTimer = time.AfterFunc(500*time.Millisecond, func() {
+		ctx := context.Background()
+		if err := m.store.Save(ctx, *m.data); err != nil {
+			logx.L(ctx).Error("UI save data failed", logx.ErrAttr(err))
+		}
+		m.updateStats()
+	})
 }
 
 func (m *MainWindow) save() {
+	m.saveLock.Lock()
+	if m.saveTimer != nil {
+		m.saveTimer.Stop()
+	}
+	m.saveLock.Unlock()
+
 	ctx := context.Background()
 	if err := m.store.Save(ctx, *m.data); err != nil {
 		logx.L(ctx).Error("save failed", logx.ErrAttr(err))
 	}
 	m.updateStats()
+}
+
+func (m *MainWindow) ForceSave() {
+	m.editor.ForceFire()
+
+	m.saveLock.Lock()
+	if m.saveTimer != nil {
+		m.saveTimer.Stop()
+	}
+	m.saveLock.Unlock()
+
+	ctx := context.Background()
+	if err := m.store.Save(ctx, *m.data); err != nil {
+		logx.L(ctx).Error("ForceSave failed", logx.ErrAttr(err))
+	}
 }
 
 func (m *MainWindow) refreshTree() {

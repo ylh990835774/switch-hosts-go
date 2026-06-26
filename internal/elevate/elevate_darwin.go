@@ -23,9 +23,19 @@ func RelaunchElevated(ctx context.Context, argv []string) error {
 	if err != nil {
 		return err
 	}
-	args := BuildRelaunchArgs(argv)
-	// osascript 触发图形授权框执行命令。
-	script := fmt.Sprintf(`do shell script "%s %s" with administrator privileges`, exe, strings.Join(args, " "))
+	var rawArgs []string
+	if len(argv) > 1 {
+		rawArgs = argv[1:]
+	}
+	args := BuildRelaunchArgs(rawArgs)
+
+	var parts []string
+	for _, arg := range args {
+		escaped := strings.ReplaceAll(arg, `"`, `\"`)
+		parts = append(parts, `"`+escaped+`"`)
+	}
+	// osascript 触发图形授权框执行命令，并用双引号包裹 exe 路径及参数以支持空格。
+	script := fmt.Sprintf(`do shell script "\"%s\" %s" with administrator privileges`, exe, strings.Join(parts, " "))
 	cmd := exec.Command("osascript", "-e", script)
 	if err := cmd.Start(); err != nil {
 		logx.L(ctx).Error("osascript start failed", logx.ErrAttr(err))

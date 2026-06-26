@@ -37,7 +37,9 @@ func TestAcquire_AfterReleaseSucceeds(t *testing.T) {
 		t.Fatalf("first: %v", err)
 	}
 	_ = l1.Release()
-	if _, err := Acquire(context.Background(), dir); err != nil {
+	l2, err := Acquire(context.Background(), dir)
+	if err != nil {
 		t.Fatalf("expected succeed after release: %v", err)
 	}
+	defer l2.Release()
 }

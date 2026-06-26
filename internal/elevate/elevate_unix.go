@@ -20,7 +20,11 @@ func RelaunchElevated(ctx context.Context, argv []string) error {
 	if err != nil {
 		return err
 	}
-	args := BuildRelaunchArgs(argv)
+	var rawArgs []string
+	if len(argv) > 1 {
+		rawArgs = argv[1:]
+	}
+	args := BuildRelaunchArgs(rawArgs)
 	// 优先使用 pkexec（图形授权对话框）
 	if path, err := exec.LookPath("pkexec"); err == nil {
 		logx.L(ctx).Info("start relaunch elevated (pkexec)")

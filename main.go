@@ -11,6 +11,7 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/app"
 
+	"switch-host-go/internal/backup"
 	"switch-host-go/internal/elevate"
 	"switch-host-go/internal/hosts"
 	"switch-host-go/internal/lock"
@@ -77,11 +78,19 @@ func run(argv []string) error {
 		hostPath = hosts.DefaultHostsPath()
 	}
 
+	// 4.5) 实例化备份管理器并绑定到写入器。
+	bm, err := backup.NewManager(dir)
+	if err != nil {
+		return fmt.Errorf("init backup manager: %w", err)
+	}
+	writer := hosts.NewWriter(hostPath)
+	writer.SetBackup(bm, cfg.AutoBackup, cfg.MaxBackups)
+
 	// 5) 启动 Fyne。
 	a := app.NewWithID("com.switch-host-go")
 	win := a.NewWindow("switch-host-go")
 
-	mw, content, err := ui.NewMainWindow(ctx, win, st, hosts.NewWriter(hostPath), cfg.MarkerPrefix)
+	mw, content, err := ui.NewMainWindow(ctx, win, st, writer, cfg.MarkerPrefix)
 	if err != nil {
 		return err
 	}
@@ -95,6 +104,7 @@ func run(argv []string) error {
 	})
 	_ = tray
 	win.SetCloseIntercept(func() {
+		mw.ForceSave()
 		a.Quit()
 	})
 

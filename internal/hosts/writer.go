@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 
+	"switch-host-go/internal/backup"
 	"switch-host-go/internal/logx"
 	"switch-host-go/internal/model"
 )
@@ -22,7 +23,10 @@ const defaultLocalhost = "127.0.0.1 localhost\n::1 localhost\n"
 
 // Writer 把合并结果写入系统 hosts 文件，仅替换标记区域。
 type Writer struct {
-	path string
+	path       string
+	bm         *backup.Manager
+	autoBackup bool
+	maxBackups int
 }
 
 // NewWriter 构造写入器。path 为空则用 DefaultHostsPath。
@@ -33,6 +37,13 @@ func NewWriter(path string) *Writer {
 	return &Writer{path: path}
 }
 
+// SetBackup 关联备份管理器和配置。
+func (w *Writer) SetBackup(bm *backup.Manager, autoBackup bool, maxBackups int) {
+	w.bm = bm
+	w.autoBackup = autoBackup
+	w.maxBackups = maxBackups
+}
+
 // Apply 合并 data 并写入 hosts。markerPrefix 为标记前缀。
 // 设计 §6.2：文件不存在则创建（含 localhost）；标记不存在则追加到末尾；
 // 只替换标记区域内内容，保留区域外所有内容。
@@ -41,6 +52,13 @@ func (w *Writer) Apply(ctx context.Context, data model.Data, markerPrefix string
 		markerPrefix = "switch-host-go"
 	}
 	logx.L(ctx).Info("start apply hosts", "path", w.path, "marker", markerPrefix, "groups", len(data.Groups))
+
+	// 写入 hosts 前自动备份。
+	if w.bm != nil && w.autoBackup {
+		if _, err := w.bm.Backup(ctx, w.path, w.maxBackups); err != nil {
+			logx.L(ctx).Warn("backup failed before apply (non-fatal)", logx.ErrAttr(err))
+		}
+	}
 
 	merged := Merger{}.Merge(data)
 	content := buildRegion(merged, markerPrefix)

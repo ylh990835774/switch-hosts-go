@@ -5,10 +5,13 @@ package lock
 import (
 	"os"
 	"syscall"
+
+	"golang.org/x/sys/windows"
 )
 
-// Windows 上使用 PID 文件检测多实例（无 flock）。
-// 设计 §6.4：PID 文件 + 存活检测即可满足需求。
+type lockFD struct{ f *os.File }
+
+var held = map[string]*lockFD{}
 
 var (
 	modKernel32     = syscall.NewLazyDLL("kernel32.dll")
@@ -16,24 +19,34 @@ var (
 	procCloseHandle = modKernel32.NewProc("CloseHandle")
 )
 
-// acquireOSLock 在 Windows 下创建锁文件（空文件即可，PID 写入由 Acquire 负责）。
+// acquireOSLock 在 Windows 下使用 LockFileEx 进行非阻塞独占锁定。
 func acquireOSLock(path string) error {
-	// 确保文件存在。
-	if _, err := os.Stat(path); os.IsNotExist(err) {
-		f, err := os.Create(path)
-		if err != nil {
-			return err
-		}
-		f.Close()
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return err
 	}
+	// LOCKFILE_EXCLUSIVE_LOCK = 2
+	// LOCKFILE_FAIL_IMMEDIATELY = 1
+	var ol windows.Overlapped
+	if err := windows.LockFileEx(windows.Handle(f.Fd()), 2|1, 0, 1, 0, &ol); err != nil {
+		f.Close()
+		return err
+	}
+	held[path] = &lockFD{f: f}
 	return nil
 }
 
-// releaseOSLock 在 Windows 下无需特殊操作（PID 文件删除由 Release 负责）。
-func releaseOSLock(path string) {}
+// releaseOSLock 关闭句柄并释放 Windows 文件锁。
+func releaseOSLock(path string) {
+	if h, ok := held[path]; ok {
+		var ol windows.Overlapped
+		_ = windows.UnlockFileEx(windows.Handle(h.f.Fd()), 0, 1, 0, &ol)
+		_ = h.f.Close()
+		delete(held, path)
+	}
+}
 
 // pidAlive 检查进程是否存活（Windows 专用）。
-// Windows 上 os.FindProcess 总是成功，需用 OpenProcess 验证。
 func pidAlive(pid int) bool {
 	if pid <= 0 {
 		return false

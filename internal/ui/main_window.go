@@ -10,6 +10,7 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
+	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 	"switch-host-go/internal/logx"
 	"switch-host-go/internal/model"
@@ -46,22 +47,22 @@ func NewMainWindow(ctx context.Context, win fyne.Window, st DataStore, wr HostsA
 	mw.editor = NewEditorPanel(win, mw.onEntryChange)
 
 	search := widget.NewEntry()
-	search.SetPlaceHolder("🔍 搜索（分组/记录/IP/域名）")
+	search.SetPlaceHolder("搜索（分组/记录/IP/域名）")
 	search.OnChanged = func(text string) {
 		mw.tree.SetFilter(strings.TrimSpace(text))
 	}
-	search.Resize(fyne.NewSize(300, 0))
 
-	addGroupBtn := widget.NewButton("+ 新建分组", func() { mw.promptAddGroup() })
-	addRecordBtn := widget.NewButton("+ 新建记录", func() { mw.promptAddRecord() })
-	applyBtn := widget.NewButton("应用到 hosts", func() { mw.applyHosts() })
+	addGroupBtn := widget.NewButtonWithIcon("新建分组", theme.FolderNewIcon(), func() { mw.promptAddGroup() })
+	addRecordBtn := widget.NewButtonWithIcon("新建记录", theme.DocumentCreateIcon(), func() { mw.promptAddRecord() })
+	applyBtn := widget.NewButtonWithIcon("应用到 hosts", theme.ConfirmIcon(), func() { mw.applyHosts() })
+	applyBtn.Importance = widget.HighImportance
 	mw.statsLabel = widget.NewLabel(mw.statsText())
 
 	btnRow := container.NewHBox(addGroupBtn, addRecordBtn, applyBtn)
-	topBar := container.NewBorder(nil, nil, nil, mw.statsLabel,
-		container.NewBorder(nil, nil, nil, nil, search))
-	separator := widget.NewSeparator()
-	topSection := container.NewVBox(topBar, btnRow, separator)
+	searchBar := container.NewBorder(nil, nil, widget.NewIcon(theme.SearchIcon()), nil, search)
+	
+	topBar := container.NewBorder(nil, nil, btnRow, mw.statsLabel, searchBar)
+	topSection := container.NewVBox(topBar, widget.NewSeparator())
 
 	mw.split = container.NewHSplit(mw.tree.View(), mw.editor.View())
 	mw.split.SetOffset(0.3)

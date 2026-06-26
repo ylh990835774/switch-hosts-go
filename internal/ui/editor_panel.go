@@ -7,6 +7,7 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
+	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 	"switch-host-go/internal/hosts"
 	"switch-host-go/internal/model"
@@ -43,13 +44,14 @@ func (ep *EditorPanel) ShowGroup(d *model.Data, gi int) {
 	g := &d.Groups[gi]
 
 	var sections []fyne.CanvasObject
-	header := widget.NewLabel(fmt.Sprintf("📁 %s（%d 条记录）", g.Name, len(g.Records)))
-	header.TextStyle = fyne.TextStyle{Bold: true}
+	headerTitle := widget.NewLabel(fmt.Sprintf("%s (%d 条记录)", g.Name, len(g.Records)))
+	headerTitle.TextStyle = fyne.TextStyle{Bold: true}
+	header := container.NewHBox(widget.NewIcon(theme.FolderIcon()), headerTitle)
 	sections = append(sections, header)
 
 	for ri := range g.Records {
 		r := &g.Records[ri]
-		recEnabled := widget.NewCheck(" "+r.Name, func(b bool) {
+		recEnabled := widget.NewCheck("启用此条记录", func(b bool) {
 			r.Enabled = b
 			for i := range r.Entries {
 				r.Entries[i].Enabled = b
@@ -64,7 +66,6 @@ func (ep *EditorPanel) ShowGroup(d *model.Data, gi int) {
 			e := &r.Entries[ei]
 			check := widget.NewCheck("", func(b bool) {
 				e.Enabled = b
-				// 勾选 entry 时自动启用父 record
 				if b && !r.Enabled {
 					r.Enabled = true
 					recEnabled.Checked = true
@@ -75,7 +76,7 @@ func (ep *EditorPanel) ShowGroup(d *model.Data, gi int) {
 			ip := widget.NewLabel(e.IP)
 			host := widget.NewLabel(e.Host)
 			entryRows = append(entryRows, container.NewHBox(
-				container.NewGridWrap(fyne.NewSize(30, 0), check),
+				container.NewGridWrap(fyne.NewSize(24, 20), check),
 				ip,
 				widget.NewLabel("  "),
 				host,
@@ -84,14 +85,13 @@ func (ep *EditorPanel) ShowGroup(d *model.Data, gi int) {
 
 		var recordContent fyne.CanvasObject
 		if len(entryRows) == 0 {
-			recordContent = widget.NewLabel("    （空记录）")
+			recordContent = container.NewVBox(recEnabled, widget.NewLabel("    （空记录）"))
 		} else {
-			recordContent = container.NewVBox(entryRows...)
+			recordContent = container.NewVBox(recEnabled, container.NewVBox(entryRows...))
 		}
 
-		separator := widget.NewSeparator()
-		section := container.NewVBox(recEnabled, recordContent, separator)
-		sections = append(sections, section)
+		card := widget.NewCard(r.Name, "", recordContent)
+		sections = append(sections, card)
 	}
 
 	ep.wrapper.Objects = []fyne.CanvasObject{container.NewVScroll(container.NewVBox(sections...))}
@@ -107,36 +107,57 @@ func (ep *EditorPanel) ShowRecord(d *model.Data, gi, ri int) {
 	}
 	rec := &d.Groups[gi].Records[ri]
 
+	// 构造卡片式对齐表头
+	headerCheckSpacer := container.NewGridWrap(fyne.NewSize(30, 16), widget.NewLabel("启用"))
+	headerDelSpacer := container.NewGridWrap(fyne.NewSize(36, 16), widget.NewLabel("操作"))
+	ipHeader := widget.NewLabel("IP 地址")
+	ipHeader.TextStyle = fyne.TextStyle{Bold: true}
+	hostHeader := widget.NewLabel("目标域名")
+	hostHeader.TextStyle = fyne.TextStyle{Bold: true}
+	commentHeader := widget.NewLabel("备注描述")
+	commentHeader.TextStyle = fyne.TextStyle{Bold: true}
+
+	headerFields := container.NewGridWithColumns(3, ipHeader, hostHeader, commentHeader)
+	headerRow := container.NewBorder(nil, nil, headerCheckSpacer, headerDelSpacer, headerFields)
+
 	var rows []fyne.CanvasObject
+	rows = append(rows, headerRow, widget.NewSeparator())
+
 	for i := range rec.Entries {
 		e := &rec.Entries[i]
 		check := widget.NewCheck("", func(b bool) { e.Enabled = b; ep.fireChange() })
 		check.Checked = e.Enabled
+
 		ip := widget.NewEntry()
 		ip.SetText(e.IP)
+		ip.SetPlaceHolder("例如 127.0.0.1")
 		ip.OnChanged = func(s string) { e.IP = s; ep.fireChangeDebounced() }
+
 		host := widget.NewEntry()
 		host.SetText(e.Host)
+		host.SetPlaceHolder("例如 localhost")
 		host.OnChanged = func(s string) { e.Host = s; ep.fireChangeDebounced() }
+
 		comment := widget.NewEntry()
 		comment.SetText(e.Comment)
+		comment.SetPlaceHolder("添加描述注释")
 		comment.OnChanged = func(s string) { e.Comment = s; ep.fireChangeDebounced() }
-		del := widget.NewButton("🗑", nil)
+
+		del := widget.NewButtonWithIcon("", theme.DeleteIcon(), nil)
+		del.Importance = widget.DangerImportance
 		del.OnTapped = func() {
 			rec.Entries = append(rec.Entries[:i], rec.Entries[i+1:]...)
 			ep.ShowRecord(d, ep.gi, ep.ri)
 			ep.fireChange()
 		}
-		rows = append(rows, container.NewBorder(nil, nil, nil, del,
-			container.NewGridWithColumns(5,
-				check,
-				ip,
-				host,
-				comment,
-				widget.NewLabel(""))))
+
+		leftSpacer := container.NewGridWrap(fyne.NewSize(30, 28), check)
+		rightSpacer := container.NewGridWrap(fyne.NewSize(36, 28), del)
+		rowFields := container.NewGridWithColumns(3, ip, host, comment)
+		rows = append(rows, container.NewBorder(nil, nil, leftSpacer, rightSpacer, rowFields))
 	}
 
-	addBtn := widget.NewButton("+ 添加行", func() {
+	addBtn := widget.NewButtonWithIcon("添加行", theme.ContentAddIcon(), func() {
 		for _, e := range rec.Entries {
 			if e.IP == "" || e.Host == "" {
 				return
@@ -146,7 +167,7 @@ func (ep *EditorPanel) ShowRecord(d *model.Data, gi, ri int) {
 		ep.ShowRecord(d, ep.gi, ep.ri)
 		ep.fireChange()
 	})
-	pasteBtn := widget.NewButton("粘贴导入", func() {
+	pasteBtn := widget.NewButtonWithIcon("粘贴导入", theme.ContentPasteIcon(), func() {
 		entry := widget.NewMultiLineEntry()
 		entry.SetPlaceHolder("在此粘贴 hosts 格式内容，例如:\n127.0.0.1 www.google.com\n1.2.3.4 foo.bar # 注释")
 		scroll := container.NewVScroll(entry)

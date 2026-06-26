@@ -1,10 +1,13 @@
 package ui
 
 import (
+	"image/color"
 	"strings"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 	"switch-host-go/internal/model"
 )
@@ -44,14 +47,23 @@ func (tp *TreePanel) buildList() {
 			return tp.countRows()
 		},
 		func() fyne.CanvasObject {
+			indent := canvas.NewRectangle(color.Transparent)
+			indent.SetMinSize(fyne.NewSize(0, 16))
+			icon := widget.NewIcon(theme.FolderIcon())
 			label := widget.NewLabel("")
 			label.Wrapping = fyne.TextTruncate
 			menuBtn := widget.NewButton("⋮", nil)
-			return container.NewBorder(nil, nil, nil, menuBtn, label)
+			menuBtn.Importance = widget.LowImportance
+
+			leftSide := container.NewHBox(indent, icon, label)
+			return container.NewBorder(nil, nil, nil, menuBtn, leftSide)
 		},
 		func(id widget.ListItemID, obj fyne.CanvasObject) {
 			row := obj.(*fyne.Container)
-			label := row.Objects[0].(*widget.Label)
+			leftSide := row.Objects[0].(*fyne.Container)
+			indent := leftSide.Objects[0].(*canvas.Rectangle)
+			icon := leftSide.Objects[1].(*widget.Icon)
+			label := leftSide.Objects[2].(*widget.Label)
 			menuBtn := row.Objects[1].(*widget.Button)
 			gi, ri, isRecord := tp.getRowInfo(id)
 			if gi < 0 {
@@ -59,25 +71,33 @@ func (tp *TreePanel) buildList() {
 				return
 			}
 			if !isRecord {
+				indent.SetMinSize(fyne.NewSize(0, 16))
 				if gi < len(tp.data.Groups) {
 					g := tp.data.Groups[gi]
-					prefix := "▶ "
-					if !tp.collapsed[gi] {
-						prefix = "▼ "
+					label.SetText(g.Name)
+					label.TextStyle = fyne.TextStyle{Bold: true}
+					if tp.collapsed[gi] {
+						icon.SetResource(theme.FolderIcon())
+					} else {
+						icon.SetResource(theme.FolderOpenIcon())
 					}
-					label.SetText(prefix + "📁 " + g.Name)
 				}
 				menuBtn.OnTapped = func() {
 					tp.showGroupMenu(menuBtn, gi)
 				}
 			} else {
+				indent.SetMinSize(fyne.NewSize(16, 16))
 				if gi < len(tp.data.Groups) && ri >= 0 && ri < len(tp.data.Groups[gi].Records) {
-					label.SetText("    ├─ 📄 " + tp.data.Groups[gi].Records[ri].Name)
+					r := tp.data.Groups[gi].Records[ri]
+					label.SetText(r.Name)
+					label.TextStyle = fyne.TextStyle{Bold: false}
+					icon.SetResource(theme.DocumentIcon())
 				}
 				menuBtn.OnTapped = func() {
 					tp.showRecordMenu(menuBtn, gi, ri)
 				}
 			}
+			leftSide.Refresh()
 		},
 	)
 

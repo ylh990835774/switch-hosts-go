@@ -86,8 +86,9 @@ func run(argv []string) error {
 	writer := hosts.NewWriter(hostPath)
 	writer.SetBackup(bm, cfg.AutoBackup, cfg.MaxBackups)
 
-	// 5) 启动 Fyne。
+	// 5) 启动 Fyne 并应用自定义现代主题。
 	a := app.NewWithID("com.switch-host-go")
+	a.Settings().SetTheme(ui.ModernTheme{})
 	win := a.NewWindow("switch-host-go")
 
 	mw, content, err := ui.NewMainWindow(ctx, win, st, writer, cfg.MarkerPrefix)

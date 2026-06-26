@@ -1,1 +1,35 @@
+# Binary builds
+/build/bin/
 switch-host-go*
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+
+# Local logs
+*.log
+
+# Wails auto-generated bindings
+/frontend/wailsjs/go/
+
+# Frontend dependencies and builds
+/frontend/node_modules/
+/frontend/dist/
+/frontend/.svelte-kit/
+/frontend/.env
+/frontend/.env.*
+!/frontend/.env.example
+
+# IDEs and editors
+.idea/
+.vscode/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# OS temp files
+.DS_Store
+Thumbs.db

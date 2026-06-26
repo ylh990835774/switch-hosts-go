@@ -44,6 +44,27 @@ func (w *Writer) SetBackup(bm *backup.Manager, autoBackup bool, maxBackups int) 
 	w.maxBackups = maxBackups
 }
 
+// Path 返回系统 hosts 路径。
+func (w *Writer) Path() string {
+	return w.path
+}
+
+// RestoreBackup 安全恢复指定的备份文件到当前 hosts。
+func (w *Writer) RestoreBackup(ctx context.Context, backupPath string) error {
+	logx.L(ctx).Info("restoring hosts from backup", "src", backupPath, "dst", w.path)
+	raw, err := os.ReadFile(backupPath)
+	if err != nil {
+		logx.L(ctx).Error("read backup for restore failed", logx.ErrAttr(err))
+		return fmt.Errorf("read backup file: %w", err)
+	}
+	if err := writeHostsAtomic(w.path, string(raw)); err != nil {
+		logx.L(ctx).Error("restore write hosts failed", logx.ErrAttr(err))
+		return err
+	}
+	logx.L(ctx).Info("restore backup successful")
+	return nil
+}
+
 // Apply 合并 data 并写入 hosts。markerPrefix 为标记前缀。
 // 设计 §6.2：文件不存在则创建（含 localhost）；标记不存在则追加到末尾；
 // 只替换标记区域内内容，保留区域外所有内容。

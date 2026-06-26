@@ -55,16 +55,46 @@ func (tp *TreePanel) buildList() {
 			menuBtn := widget.NewButton("⋮", nil)
 			menuBtn.Importance = widget.LowImportance
 
-			leftSide := container.NewHBox(indent, icon, label)
-			return container.NewBorder(nil, nil, nil, menuBtn, leftSide)
+			leftPart := container.NewHBox(indent, icon)
+			rowContent := container.NewBorder(nil, nil, leftPart, menuBtn, label)
+			return rowContent
 		},
 		func(id widget.ListItemID, obj fyne.CanvasObject) {
-			row := obj.(*fyne.Container)
-			leftSide := row.Objects[0].(*fyne.Container)
-			indent := leftSide.Objects[0].(*canvas.Rectangle)
-			icon := leftSide.Objects[1].(*widget.Icon)
-			label := leftSide.Objects[2].(*widget.Label)
-			menuBtn := row.Objects[1].(*widget.Button)
+			row, ok := obj.(*fyne.Container)
+			if !ok {
+				return
+			}
+			var leftPart *fyne.Container
+			var menuBtn *widget.Button
+			var label *widget.Label
+
+			for _, o := range row.Objects {
+				if btn, ok := o.(*widget.Button); ok {
+					menuBtn = btn
+				} else if lbl, ok := o.(*widget.Label); ok {
+					label = lbl
+				} else if cnt, ok := o.(*fyne.Container); ok {
+					leftPart = cnt
+				}
+			}
+
+			if leftPart == nil || menuBtn == nil || label == nil {
+				return
+			}
+
+			var indent *canvas.Rectangle
+			var icon *widget.Icon
+			for _, o := range leftPart.Objects {
+				if rect, ok := o.(*canvas.Rectangle); ok {
+					indent = rect
+				} else if ic, ok := o.(*widget.Icon); ok {
+					icon = ic
+				}
+			}
+
+			if indent == nil || icon == nil {
+				return
+			}
 			gi, ri, isRecord := tp.getRowInfo(id)
 			if gi < 0 {
 				label.SetText("")
@@ -97,7 +127,7 @@ func (tp *TreePanel) buildList() {
 					tp.showRecordMenu(menuBtn, gi, ri)
 				}
 			}
-			leftSide.Refresh()
+			leftPart.Refresh()
 		},
 	)
 

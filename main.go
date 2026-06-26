@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"runtime/debug"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/app"
@@ -40,6 +41,12 @@ func run(argv []string) error {
 	ctx := logx.WithLogger(context.Background(), logger)
 	logx.L(ctx).Info("startup", "args", len(argv))
 
+	defer func() {
+		if r := recover(); r != nil {
+			logx.L(ctx).Error("PANIC RECOVERED", slog.Any("panic", r), slog.String("stack", string(debug.Stack())))
+		}
+	}()
+
 	// 2) 提权：非管理员则重启为管理员后退出当前进程（设计 §4.2）。
 	ok, err := elevate.EnsureElevated(ctx, argv)
 	if err != nil {
@@ -69,10 +76,12 @@ func run(argv []string) error {
 	if err != nil {
 		return err
 	}
+	logx.L(ctx).Info("MAIN: Loading config...")
 	cfg, err := st.LoadConfig(ctx)
 	if err != nil {
 		return err
 	}
+	logx.L(ctx).Info("MAIN: Config loaded successfully")
 	hostPath := cfg.HostsPath
 	if hostPath == "" {
 		hostPath = hosts.DefaultHostsPath()
@@ -87,9 +96,13 @@ func run(argv []string) error {
 	writer.SetBackup(bm, cfg.AutoBackup, cfg.MaxBackups)
 
 	// 5) 启动 Fyne 并应用自定义现代主题。
+	logx.L(ctx).Info("MAIN: Creating Fyne App...")
 	a := app.NewWithID("com.switch-host-go")
+	logx.L(ctx).Info("MAIN: Fyne App created, setting theme...")
 	a.Settings().SetTheme(ui.ModernTheme{})
+	logx.L(ctx).Info("MAIN: Theme set, creating window...")
 	win := a.NewWindow("switch-host-go")
+	logx.L(ctx).Info("MAIN: Window created")
 
 	mw, content, err := ui.NewMainWindow(ctx, win, st, writer, cfg.MarkerPrefix)
 	if err != nil {

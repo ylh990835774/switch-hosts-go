@@ -31,7 +31,7 @@ func NewEditorPanel(win fyne.Window, onChange func()) *EditorPanel {
 func (ep *EditorPanel) View() fyne.CanvasObject { return ep.wrapper }
 
 func (ep *EditorPanel) Clear() {
-	ep.wrapper.Objects = []fyne.CanvasObject{widget.NewLabel("选择左侧分组或记录进行编辑")}
+	ep.wrapper.Objects = []fyne.CanvasObject{widget.NewLabel("选择左侧目录或分组进行编辑")}
 	ep.wrapper.Refresh()
 }
 
@@ -44,14 +44,14 @@ func (ep *EditorPanel) ShowGroup(d *model.Data, gi int) {
 	g := &d.Groups[gi]
 
 	var sections []fyne.CanvasObject
-	headerTitle := widget.NewLabel(fmt.Sprintf("%s (%d 条记录)", g.Name, len(g.Records)))
+	headerTitle := widget.NewLabel(fmt.Sprintf("%s (%d 个分组)", g.Name, len(g.Records)))
 	headerTitle.TextStyle = fyne.TextStyle{Bold: true}
 	header := container.NewHBox(widget.NewIcon(theme.FolderIcon()), headerTitle)
 	sections = append(sections, header)
 
 	for ri := range g.Records {
 		r := &g.Records[ri]
-		recEnabled := widget.NewCheck("启用此条记录", func(b bool) {
+		recEnabled := widget.NewCheck("启用此分组", func(b bool) {
 			r.Enabled = b
 			for i := range r.Entries {
 				r.Entries[i].Enabled = b
@@ -85,7 +85,7 @@ func (ep *EditorPanel) ShowGroup(d *model.Data, gi int) {
 
 		var recordContent fyne.CanvasObject
 		if len(entryRows) == 0 {
-			recordContent = container.NewVBox(recEnabled, widget.NewLabel("    （空记录）"))
+			recordContent = container.NewVBox(recEnabled, widget.NewLabel("    （空分组）"))
 		} else {
 			recordContent = container.NewVBox(recEnabled, container.NewVBox(entryRows...))
 		}
@@ -112,9 +112,9 @@ func (ep *EditorPanel) ShowRecord(d *model.Data, gi, ri int) {
 	headerDelSpacer := container.NewGridWrap(fyne.NewSize(36, 16), widget.NewLabel("操作"))
 	ipHeader := widget.NewLabel("IP 地址")
 	ipHeader.TextStyle = fyne.TextStyle{Bold: true}
-	hostHeader := widget.NewLabel("目标域名")
+	hostHeader := widget.NewLabel("域名/主机名")
 	hostHeader.TextStyle = fyne.TextStyle{Bold: true}
-	commentHeader := widget.NewLabel("备注描述")
+	commentHeader := widget.NewLabel("备注/描述")
 	commentHeader.TextStyle = fyne.TextStyle{Bold: true}
 
 	headerFields := container.NewGridWithColumns(3, ipHeader, hostHeader, commentHeader)
@@ -157,7 +157,7 @@ func (ep *EditorPanel) ShowRecord(d *model.Data, gi, ri int) {
 		rows = append(rows, container.NewBorder(nil, nil, leftSpacer, rightSpacer, rowFields))
 	}
 
-	addBtn := widget.NewButtonWithIcon("添加行", theme.ContentAddIcon(), func() {
+	addBtn := widget.NewButtonWithIcon("添加记录", theme.ContentAddIcon(), func() {
 		for _, e := range rec.Entries {
 			if e.IP == "" || e.Host == "" {
 				return
@@ -194,10 +194,24 @@ func (ep *EditorPanel) ShowRecord(d *model.Data, gi, ri int) {
 			ep.fireChange()
 		}, ep.window)
 	})
+	cleanBtn := widget.NewButtonWithIcon("清理空行", theme.DeleteIcon(), func() {
+		var cleaned []model.Entry
+		for _, e := range rec.Entries {
+			if e.IP != "" && e.Host != "" {
+				cleaned = append(cleaned, e)
+			}
+		}
+		if len(cleaned) < len(rec.Entries) {
+			rec.Entries = cleaned
+			ep.ShowRecord(d, ep.gi, ep.ri)
+			ep.fireChange()
+		}
+	})
+	cleanBtn.Importance = widget.WarningImportance
 
 	ep.wrapper.Objects = []fyne.CanvasObject{container.NewBorder(
-		widget.NewLabel("记录: "+rec.Name),
-		container.NewHBox(addBtn, pasteBtn),
+		widget.NewLabel("分组: "+rec.Name),
+		container.NewHBox(addBtn, pasteBtn, cleanBtn),
 		nil, nil,
 		container.NewVScroll(container.NewVBox(rows...)),
 	)}

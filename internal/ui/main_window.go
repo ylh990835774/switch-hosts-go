@@ -52,8 +52,8 @@ func NewMainWindow(ctx context.Context, win fyne.Window, st DataStore, wr HostsA
 		mw.tree.SetFilter(strings.TrimSpace(text))
 	}
 
-	addGroupBtn := widget.NewButtonWithIcon("新建分组", theme.FolderNewIcon(), func() { mw.promptAddGroup() })
-	addRecordBtn := widget.NewButtonWithIcon("新建记录", theme.DocumentCreateIcon(), func() { mw.promptAddRecord() })
+	addGroupBtn := widget.NewButtonWithIcon("新建目录", theme.FolderNewIcon(), func() { mw.promptAddGroup() })
+	addRecordBtn := widget.NewButtonWithIcon("新建分组", theme.DocumentCreateIcon(), func() { mw.promptAddRecord() })
 	applyBtn := widget.NewButtonWithIcon("应用到 hosts", theme.ConfirmIcon(), func() { mw.applyHosts() })
 	applyBtn.Importance = widget.HighImportance
 	mw.statsLabel = widget.NewLabel(mw.statsText())
@@ -82,7 +82,7 @@ func (m *MainWindow) statsText() string {
 			}
 		}
 	}
-	return fmt.Sprintf("共 %d 条，已启用 %d", total, enabled)
+	return fmt.Sprintf("共 %d 条记录，已启用 %d", total, enabled)
 }
 
 func (m *MainWindow) updateStats() {
@@ -172,8 +172,8 @@ func (m *MainWindow) applyHosts() {
 
 func (m *MainWindow) promptAddGroup() {
 	entry := widget.NewEntry()
-	entry.SetPlaceHolder("分组名称")
-	dialog.ShowForm("新建分组", "创建", "取消",
+	entry.SetPlaceHolder("目录名称")
+	dialog.ShowForm("新建目录", "创建", "取消",
 		[]*widget.FormItem{widget.NewFormItem("名称", entry)},
 		func(ok bool) {
 			if !ok {
@@ -197,7 +197,7 @@ func (m *MainWindow) addGroup(name string) {
 
 func (m *MainWindow) promptAddRecord() {
 	if len(m.data.Groups) == 0 {
-		dialog.ShowInformation("提示", "请先创建分组", m.window)
+		dialog.ShowInformation("提示", "请先创建目录", m.window)
 		return
 	}
 	groupNames := make([]string, len(m.data.Groups))
@@ -207,10 +207,10 @@ func (m *MainWindow) promptAddRecord() {
 	selectEntry := widget.NewSelect(groupNames, nil)
 	selectEntry.SetSelected(groupNames[0])
 	nameEntry := widget.NewEntry()
-	nameEntry.SetPlaceHolder("记录名称")
-	dialog.ShowForm("新建记录", "创建", "取消",
+	nameEntry.SetPlaceHolder("分组名称")
+	dialog.ShowForm("新建分组", "创建", "取消",
 		[]*widget.FormItem{
-			widget.NewFormItem("分组", selectEntry),
+			widget.NewFormItem("目录", selectEntry),
 			widget.NewFormItem("名称", nameEntry),
 		},
 		func(ok bool) {
@@ -248,7 +248,7 @@ func (m *MainWindow) DeleteGroup(gIdx int) {
 		return
 	}
 	name := m.data.Groups[gIdx].Name
-	dialog.ShowConfirm("删除分组", fmt.Sprintf("确定删除分组「%s」及其所有记录？", name), func(ok bool) {
+	dialog.ShowConfirm("删除目录", fmt.Sprintf("确定删除目录「%s」及其所有分组？", name), func(ok bool) {
 		if !ok {
 			return
 		}
@@ -265,7 +265,7 @@ func (m *MainWindow) RenameGroup(gIdx int) {
 	}
 	entry := widget.NewEntry()
 	entry.SetText(m.data.Groups[gIdx].Name)
-	dialog.ShowForm("重命名分组", "确定", "取消",
+	dialog.ShowForm("重命名目录", "确定", "取消",
 		[]*widget.FormItem{widget.NewFormItem("名称", entry)},
 		func(ok bool) {
 			if !ok {
@@ -291,7 +291,7 @@ func (m *MainWindow) DeleteRecord(gIdx, rIdx int) {
 		return
 	}
 	name := g.Records[rIdx].Name
-	dialog.ShowConfirm("删除记录", fmt.Sprintf("确定删除记录「%s」？", name), func(ok bool) {
+	dialog.ShowConfirm("删除分组", fmt.Sprintf("确定删除分组「%s」？", name), func(ok bool) {
 		if !ok {
 			return
 		}
@@ -312,7 +312,7 @@ func (m *MainWindow) RenameRecord(gIdx, rIdx int) {
 	}
 	entry := widget.NewEntry()
 	entry.SetText(g.Records[rIdx].Name)
-	dialog.ShowForm("重命名记录", "确定", "取消",
+	dialog.ShowForm("重命名分组", "确定", "取消",
 		[]*widget.FormItem{widget.NewFormItem("名称", entry)},
 		func(ok bool) {
 			if !ok {

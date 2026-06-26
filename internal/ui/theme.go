@@ -7,10 +7,12 @@ import (
 	"fyne.io/fyne/v2/theme"
 )
 
+// SafeDefaultTheme 保存启动时未被污染的 Fyne 默认主题引用，避免递归栈溢出崩溃。
+var SafeDefaultTheme fyne.Theme = theme.DefaultTheme()
+
 type ModernTheme struct{}
 
 func (m ModernTheme) Color(name fyne.ThemeColorName, variant fyne.ThemeVariant) color.Color {
-	// 无论系统如何，我们都强制返回暗黑配色（更符合专业开发者和管理员工具的调性）
 	switch name {
 	case theme.ColorNameBackground:
 		return color.RGBA{R: 15, G: 15, B: 18, A: 255} // #0f0f12 极深极高档底色
@@ -39,15 +41,23 @@ func (m ModernTheme) Color(name fyne.ThemeColorName, variant fyne.ThemeVariant) 
 	case theme.ColorNamePlaceHolder:
 		return color.RGBA{R: 113, G: 113, B: 122, A: 255} // 灰色提示字
 	}
-	return theme.DefaultTheme().Color(name, theme.VariantDark)
+	if SafeDefaultTheme != nil {
+		return SafeDefaultTheme.Color(name, variant)
+	}
+	return theme.DefaultTheme().Color(name, variant)
 }
 
 func (m ModernTheme) Font(style fyne.TextStyle) fyne.Resource {
-	// 继承 Fyne 系统默认字体绑定（保持对中文字体的回退渲染支持）
+	if SafeDefaultTheme != nil {
+		return SafeDefaultTheme.Font(style)
+	}
 	return theme.DefaultTheme().Font(style)
 }
 
 func (m ModernTheme) Icon(name fyne.ThemeIconName) fyne.Resource {
+	if SafeDefaultTheme != nil {
+		return SafeDefaultTheme.Icon(name)
+	}
 	return theme.DefaultTheme().Icon(name)
 }
 
@@ -63,6 +73,9 @@ func (m ModernTheme) Size(name fyne.ThemeSizeName) float32 {
 		return 6
 	case theme.SizeNameText:
 		return 13 // 13px 专业紧凑字号
+	}
+	if SafeDefaultTheme != nil {
+		return SafeDefaultTheme.Size(name)
 	}
 	return theme.DefaultTheme().Size(name)
 }

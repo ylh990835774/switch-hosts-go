@@ -68,6 +68,9 @@ func (Merger) Merge(data model.Data) MergeResult {
 				if !e.Enabled {
 					continue
 				}
+				if e.IP == "" || e.Host == "" {
+					continue
+				}
 				prev, exists := ipByHost[e.Host]
 				switch {
 				case !exists:

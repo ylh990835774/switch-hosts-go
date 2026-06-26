@@ -1,0 +1,14 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "command": "gofmt -w \"$CLAUDE_FILE_PATH\" 2>/dev/null || true"
+      },
+      {
+        "matcher": "Edit|Write",
+        "command": "if echo \"$CLAUDE_FILE_PATH\" | grep -q 'internal/'; then pkg=$(dirname \"$CLAUDE_FILE_PATH\" | sed 's|\\\\|/|g'); go test ./$pkg/... 2>&1 | tail -5; fi"
+      }
+    ]
+  }
+}

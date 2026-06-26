@@ -1,0 +1,159 @@
+package ui
+
+import (
+	"fmt"
+
+	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/widget"
+	"switch-host-go/internal/model"
+)
+
+type EditorPanel struct {
+	wrapper  *fyne.Container
+	onChange func()
+	gi, ri   int
+}
+
+func NewEditorPanel(onChange func()) *EditorPanel {
+	ep := &EditorPanel{onChange: onChange}
+	label := widget.NewLabel("选择左侧分组或记录进行编辑")
+	ep.wrapper = container.NewMax(label)
+	return ep
+}
+
+func (ep *EditorPanel) View() fyne.CanvasObject { return ep.wrapper }
+
+func (ep *EditorPanel) Clear() {
+	ep.wrapper.Objects = []fyne.CanvasObject{widget.NewLabel("选择左侧分组或记录进行编辑")}
+	ep.wrapper.Refresh()
+}
+
+func (ep *EditorPanel) ShowGroup(d *model.Data, gi int) {
+	ep.gi, ep.ri = gi, -1
+	if gi < 0 || gi >= len(d.Groups) {
+		ep.Clear()
+		return
+	}
+	g := &d.Groups[gi]
+
+	var sections []fyne.CanvasObject
+	header := widget.NewLabel(fmt.Sprintf("📁 %s（%d 条记录）", g.Name, len(g.Records)))
+	header.TextStyle = fyne.TextStyle{Bold: true}
+	sections = append(sections, header)
+
+	for ri := range g.Records {
+		r := &g.Records[ri]
+		recEnabled := widget.NewCheck(" "+r.Name, func(b bool) {
+			r.Enabled = b
+			for i := range r.Entries {
+				r.Entries[i].Enabled = b
+			}
+			ep.fireChange()
+			ep.ShowGroup(d, gi)
+		})
+		recEnabled.Checked = r.Enabled
+
+		var entryRows []fyne.CanvasObject
+		for ei := range r.Entries {
+			e := &r.Entries[ei]
+			check := widget.NewCheck("", func(b bool) {
+				e.Enabled = b
+				// 勾选 entry 时自动启用父 record
+				if b && !r.Enabled {
+					r.Enabled = true
+					recEnabled.Checked = true
+				}
+				ep.fireChange()
+			})
+			check.Checked = e.Enabled
+			ip := widget.NewLabel(e.IP)
+			host := widget.NewLabel(e.Host)
+			entryRows = append(entryRows, container.NewHBox(
+				container.NewGridWrap(fyne.NewSize(30, 0), check),
+				ip,
+				widget.NewLabel("  "),
+				host,
+			))
+		}
+
+		var recordContent fyne.CanvasObject
+		if len(entryRows) == 0 {
+			recordContent = widget.NewLabel("    （空记录）")
+		} else {
+			recordContent = container.NewVBox(entryRows...)
+		}
+
+		separator := widget.NewSeparator()
+		section := container.NewVBox(recEnabled, recordContent, separator)
+		sections = append(sections, section)
+	}
+
+	ep.wrapper.Objects = []fyne.CanvasObject{container.NewVScroll(container.NewVBox(sections...))}
+	ep.wrapper.Refresh()
+}
+
+func (ep *EditorPanel) ShowRecord(d *model.Data, gi, ri int) {
+	ep.gi, ep.ri = gi, ri
+	if gi < 0 || gi >= len(d.Groups) || ri < 0 || ri >= len(d.Groups[gi].Records) {
+		ep.wrapper.Objects = []fyne.CanvasObject{widget.NewLabel("无记录")}
+		ep.wrapper.Refresh()
+		return
+	}
+	rec := &d.Groups[gi].Records[ri]
+
+	var rows []fyne.CanvasObject
+	for i := range rec.Entries {
+		e := &rec.Entries[i]
+		check := widget.NewCheck("", func(b bool) { e.Enabled = b; ep.fireChange() })
+		check.Checked = e.Enabled
+		ip := widget.NewEntry()
+		ip.SetText(e.IP)
+		ip.OnChanged = func(s string) { e.IP = s; ep.fireChange() }
+		host := widget.NewEntry()
+		host.SetText(e.Host)
+		host.OnChanged = func(s string) { e.Host = s; ep.fireChange() }
+		comment := widget.NewEntry()
+		comment.SetText(e.Comment)
+		comment.OnChanged = func(s string) { e.Comment = s; ep.fireChange() }
+		del := widget.NewButton("🗑", nil)
+		del.OnTapped = func() {
+			rec.Entries = append(rec.Entries[:i], rec.Entries[i+1:]...)
+			ep.ShowRecord(d, ep.gi, ep.ri)
+			ep.fireChange()
+		}
+		rows = append(rows, container.NewBorder(nil, nil, nil, del,
+			container.NewGridWithColumns(5,
+				check,
+				ip,
+				host,
+				comment,
+				widget.NewLabel(""))))
+	}
+
+	addBtn := widget.NewButton("+ 添加行", func() {
+		for _, e := range rec.Entries {
+			if e.IP == "" || e.Host == "" {
+				return
+			}
+		}
+		rec.Entries = append(rec.Entries, model.NewEntry("", "", ""))
+		ep.ShowRecord(d, ep.gi, ep.ri)
+		ep.fireChange()
+	})
+	pasteBtn := widget.NewButton("粘贴导入", nil)
+
+	ep.wrapper.Objects = []fyne.CanvasObject{container.NewBorder(
+		widget.NewLabel("记录: "+rec.Name),
+		container.NewHBox(addBtn, pasteBtn),
+		nil, nil,
+		container.NewVScroll(container.NewVBox(rows...)),
+	)}
+	ep.wrapper.Refresh()
+}
+
+func (ep *EditorPanel) fireChange() {
+	if ep.onChange != nil {
+		ep.onChange()
+	}
+}
